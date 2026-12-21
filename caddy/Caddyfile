@@ -1,0 +1,44 @@
+# one domain, everything under paths:
+#   https://DOMAIN/            scoreboard (forcad, public, view only)
+#   https://DOMAIN/team1/ ...  team desktops (password protected by webtop)
+#   https://DOMAIN/house/      your demo box
+#   https://DOMAIN/admin       forcad admin, only from ADMIN_IP
+#
+# for local testing set DOMAIN=localhost in .env (caddy uses its own local cert)
+
+{$DOMAIN} {
+	encode gzip
+
+	# forcad admin ui + admin api: your ip only
+	# (check these paths against your forcad version)
+	@admin path /admin* /api/admin*
+	handle @admin {
+		@outsider not remote_ip {$ADMIN_IP}
+		respond @outsider "forbidden" 403
+		reverse_proxy host.docker.internal:8080
+	}
+
+	handle /team1/* {
+		reverse_proxy team1:3000
+	}
+	handle /team2/* {
+		reverse_proxy team2:3000
+	}
+	handle /team3/* {
+		reverse_proxy team3:3000
+	}
+	handle /team4/* {
+		reverse_proxy team4:3000
+	}
+	handle /team5/* {
+		reverse_proxy team5:3000
+	}
+	handle /house/* {
+		reverse_proxy house:3000
+	}
+
+	# everything else: scoreboard
+	handle {
+		reverse_proxy host.docker.internal:8080
+	}
+}

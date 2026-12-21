@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Service Code
+Comment=Open your service source code
+Exec=thunar /opt/services
+Icon=folder
+Terminal=false

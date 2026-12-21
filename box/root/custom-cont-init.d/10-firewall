@@ -1,0 +1,13 @@
+#!/usr/bin/with-contenv bash
+# only caddy may reach the desktop web ui. other teams share the game
+# network, so without this they could hit :3000 directly.
+CADDY_IP=10.70.0.2
+
+if command -v iptables >/dev/null && iptables -L >/dev/null 2>&1; then
+  iptables -A INPUT -p tcp --dport 3000 -s "$CADDY_IP" -j ACCEPT
+  iptables -A INPUT -p tcp --dport 3000 -j DROP
+  iptables -A INPUT -p tcp --dport 3001 -j DROP
+  echo "[adlab] desktop port locked to caddy"
+else
+  echo "[adlab] no NET_ADMIN, skipping firewall (desktop still needs the password)"
+fi

@@ -1,0 +1,11 @@
+#!/usr/bin/with-contenv bash
+# runs the team's service. s6 restarts it automatically whenever it exits,
+# which is how restart-service works (it just kills the process).
+
+cd /opt/services || exit 1
+
+# exec keeps the same pid, so this pidfile points at the real service process
+echo $$ > /run/vuln-service.pid
+chmod 644 /run/vuln-service.pid
+
+exec s6-setuidgid abc /opt/services/start.sh >> /opt/services/service.log 2>&1

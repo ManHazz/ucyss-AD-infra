@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Restart Service
+Comment=Apply your patch by restarting the service
+Exec=xfce4-terminal --hold -e restart-service
+Icon=view-refresh
+Terminal=false

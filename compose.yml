@@ -1,0 +1,159 @@
+# adlab: attack & defense lab, 5 player teams + 1 house team (admin/demo)
+#
+# networks
+#   public   normal bridge, only caddy is on it (ports 80/443)
+#   ingress  internal, caddy -> team desktops (web ui on :3000)
+#   game     internal, team boxes + gameserver. no internet.
+#
+# each team = ONE container: xfce desktop in the browser + the vulnerable
+# service running inside it. teams patch their own service in place.
+
+name: adlab
+
+x-box-env: &box-env
+  PUID: "1000"
+  PGID: "1000"
+  TZ: Asia/Kuala_Lumpur
+  SERVICE_PORT: "8000"
+
+x-box: &box
+  build: ./box
+  image: adlab-box:latest
+  shm_size: "1gb"
+  restart: unless-stopped
+  # NET_ADMIN is only used by the init script that locks port 3000 to caddy.
+  # it also lets root inside a box mess with the game network (ip spoofing etc).
+  # if you dont want that, remove cap_add and 10-firewall (password still protects the desktop).
+  cap_add: [NET_ADMIN]
+  # linuxserver recommends this for webtop so browsers/desktop apps work
+  security_opt: ["seccomp=unconfined"]
+  deploy:
+    resources:
+      limits:
+        memory: 1500m
+
+services:
+  team1:
+    <<: *box
+    hostname: team1
+    environment:
+      <<: *box-env
+      CUSTOM_USER: team1
+      PASSWORD: ${TEAM1_PASS:?set TEAM1_PASS in .env}
+      SUBFOLDER: /team1/
+      TITLE: team1
+    volumes: [team1-config:/config, team1-services:/opt/services]
+    networks:
+      ingress: { ipv4_address: 10.70.0.11 }
+      game: { ipv4_address: 10.60.1.2 }
+
+  team2:
+    <<: *box
+    hostname: team2
+    environment:
+      <<: *box-env
+      CUSTOM_USER: team2
+      PASSWORD: ${TEAM2_PASS:?set TEAM2_PASS in .env}
+      SUBFOLDER: /team2/
+      TITLE: team2
+    volumes: [team2-config:/config, team2-services:/opt/services]
+    networks:
+      ingress: { ipv4_address: 10.70.0.12 }
+      game: { ipv4_address: 10.60.2.2 }
+
+  team3:
+    <<: *box
+    hostname: team3
+    environment:
+      <<: *box-env
+      CUSTOM_USER: team3
+      PASSWORD: ${TEAM3_PASS:?set TEAM3_PASS in .env}
+      SUBFOLDER: /team3/
+      TITLE: team3
+    volumes: [team3-config:/config, team3-services:/opt/services]
+    networks:
+      ingress: { ipv4_address: 10.70.0.13 }
+      game: { ipv4_address: 10.60.3.2 }
+
+  team4:
+    <<: *box
+    hostname: team4
+    environment:
+      <<: *box-env
+      CUSTOM_USER: team4
+      PASSWORD: ${TEAM4_PASS:?set TEAM4_PASS in .env}
+      SUBFOLDER: /team4/
+      TITLE: team4
+    volumes: [team4-config:/config, team4-services:/opt/services]
+    networks:
+      ingress: { ipv4_address: 10.70.0.14 }
+      game: { ipv4_address: 10.60.4.2 }
+
+  team5:
+    <<: *box
+    hostname: team5
+    environment:
+      <<: *box-env
+      CUSTOM_USER: team5
+      PASSWORD: ${TEAM5_PASS:?set TEAM5_PASS in .env}
+      SUBFOLDER: /team5/
+      TITLE: team5
+    volumes: [team5-config:/config, team5-services:/opt/services]
+    networks:
+      ingress: { ipv4_address: 10.70.0.15 }
+      game: { ipv4_address: 10.60.5.2 }
+
+  # house team: yours, for demos. same image, same bugs.
+  house:
+    <<: *box
+    hostname: house
+    environment:
+      <<: *box-env
+      CUSTOM_USER: house
+      PASSWORD: ${HOUSE_PASS:?set HOUSE_PASS in .env}
+      SUBFOLDER: /house/
+      TITLE: house
+    volumes: [house-config:/config, house-services:/opt/services]
+    networks:
+      ingress: { ipv4_address: 10.70.0.16 }
+      game: { ipv4_address: 10.60.6.2 }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+      ADMIN_IP: ${ADMIN_IP:?set ADMIN_IP in .env}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    # lets caddy reach the forcad scoreboard published on the host (127.0.0.1:8080)
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    networks:
+      public: {}
+      ingress: { ipv4_address: 10.70.0.2 }
+
+networks:
+  public: {}
+  ingress:
+    internal: true
+    ipam: { config: [{ subnet: 10.70.0.0/24 }] }
+  game:
+    internal: true
+    ipam: { config: [{ subnet: 10.60.0.0/16 }] }
+
+volumes:
+  team1-config: {}
+  team1-services: {}
+  team2-config: {}
+  team2-services: {}
+  team3-config: {}
+  team3-services: {}
+  team4-config: {}
+  team4-services: {}
+  team5-config: {}
+  team5-services: {}
+  house-config: {}
+  house-services: {}
+  caddy-data: {}

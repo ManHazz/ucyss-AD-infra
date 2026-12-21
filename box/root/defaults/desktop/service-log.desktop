@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Service Log
+Comment=Watch your service log
+Exec=xfce4-terminal -e service-log
+Icon=utilities-log-viewer
+Terminal=false

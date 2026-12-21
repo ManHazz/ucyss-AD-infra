@@ -1,0 +1,41 @@
+# ForcAD config for adlab. copy this into your ForcAD clone (replacing its config.yml),
+# and copy forcad/checkers/* into ForcAD's checkers/ folder.
+# field names are from ForcAD's README, double check them against the version you clone.
+
+game:
+  mode: classic
+  round_time: 60            # seconds per tick
+  start_time: 2027-01-01 10:00:00   # CHANGE to your session start
+  timezone: Asia/Kuala_Lumpur
+  default_score: 2500
+  flag_lifetime: 5          # rounds a flag stays valid
+  checkers_path: /checkers/
+  env_path: /checkers/bin/
+
+admin:
+  username: admin
+  password: CHANGE_ME_LONG_RANDOM
+
+teams:
+  - ip: 10.60.1.2
+    name: team1
+  - ip: 10.60.2.2
+    name: team2
+  - ip: 10.60.3.2
+    name: team3
+  - ip: 10.60.4.2
+    name: team4
+  - ip: 10.60.5.2
+    name: team5
+  - ip: 10.60.6.2
+    name: house
+    highlighted: true
+
+tasks:
+  - name: example
+    checker: example/checker.py
+    checker_type: hackerdom
+    checker_timeout: 10
+    gets: 1
+    puts: 1
+    places: 1

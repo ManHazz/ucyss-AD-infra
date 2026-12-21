@@ -1,0 +1,18 @@
+#!/usr/bin/with-contenv bash
+# make sure the team owns its service code, and put shortcuts on the desktop
+
+chown -R abc:abc /opt/services
+
+mkdir -p /config/Desktop
+for f in /defaults/desktop/*.desktop; do
+  name=$(basename "$f")
+  if [ ! -e "/config/Desktop/$name" ]; then
+    cp "$f" "/config/Desktop/$name"
+    chmod +x "/config/Desktop/$name"
+  fi
+done
+
+# quick link from home to the service code
+[ -e /config/service ] || ln -s /opt/services /config/service
+
+chown -R abc:abc /config/Desktop /config/service 2>/dev/null || true
