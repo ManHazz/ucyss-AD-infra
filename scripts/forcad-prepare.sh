@@ -43,6 +43,36 @@ yaml.safe_dump(c, open(p, "w"), sort_keys=False)
 print("  nginx -> 127.0.0.1:8080, storage ports removed")
 PY
 
+echo "== patch flag format -> cyberhax{<task label>_<random digits>}"
+.venv/bin/python - <<'PYEOF'
+# flag string becomes cyberhax{<task name, leet>_<18 rotating digits>}.
+# forcad validates submitted flags by DB lookup, not by regex, so any format works.
+fp = "backend/lib/models/flag.py"
+s = open(fp).read()
+old = """        service_letter = service[0].upper()
+        rnd_data = ''.join(secrets.choice(ALPHABET) for _ in range(30))
+        flag_text = service_letter + rnd_data + '='"""
+new = """        # adlab: cyberhax{<task label>_<rotating random digits>}
+        label = ''.join(c for c in service.lower() if c.isalnum() or c == '_') or 'flag'
+        rnd_data = ''.join(secrets.choice(string.digits) for _ in range(18))
+        flag_text = 'cyberhax{' + label + '_' + rnd_data + '}'"""
+if new not in s:
+    assert old in s, "flag.py generate body not found - forcad version drift, patch by hand"
+    open(fp, "w").write(s.replace(old, new))
+    print("  flag.py patched")
+else:
+    print("  flag.py already patched")
+
+ap = "backend/services/tasks/actions.py"
+s = open(ap).read()
+if "service=task.name," not in s:
+    assert "service=task.name[0].upper()," in s, "actions.py call site not found - patch by hand"
+    open(ap, "w").write(s.replace("service=task.name[0].upper(),", "service=task.name,"))
+    print("  actions.py patched (full task name -> flag label)")
+else:
+    print("  actions.py already patched")
+PYEOF
+
 echo "== control.py setup"
 .venv/bin/python control.py setup
 

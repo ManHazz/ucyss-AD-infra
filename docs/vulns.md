@@ -4,35 +4,47 @@ Do not send this file to players. It is outside `box/`, so it is not copied into
 
 All paths are relative to `box/services/shop/`.
 
-## Flag format
+## Flags (rotating, from ForcAD)
+
+Flags are **not** in the source. ForcAD generates a fresh flag every round, per team,
+per vuln, and the checker plants it at runtime. Players read the source to find the
+*bug*; the flag they steal is whatever was planted this round, and it expires after
+`flag_lifetime` rounds. Submit with `submit-flag` (it goes to the flag receiver).
+
+Format (set by the `Flag.generate` patch in `scripts/forcad-prepare.sh`):
 
 ```
-cyberhax\{[a-z0-9_]+\}
+cyberhax\{<vuln label>_<18 digits>\}        regex: cyberhax\{[a-z0-9_]+\}
 ```
 
-All three planted flags match this. The content is the vuln name in leetspeak plus a
-random suffix, so each box's flags are:
+The label is the ForcAD task name, so only the digits change round to round:
 
-| vuln | flag |
-|------|------|
-| sqli login bypass | `cyberhax{5ql1_l0g1n_byp455_4476}` |
-| idor on orders | `cyberhax{1d0r_n0_0wn3r5h1p_ch3ck_0n_0rd3r5_5472}` |
-| rce dev note | `cyberhax{rc3_d3v_n0t3_1n_c0nf1g_9543}` |
+| task (scoreboard) | flag each round |
+|---|---|
+| `5ql1_l0g1n_byp455` | `cyberhax{5ql1_l0g1n_byp455_<18 digits>}` |
+| `1d0r_0rd3r5` | `cyberhax{1d0r_0rd3r5_<18 digits>}` |
+| `rc3_d3v_n0t3` | `cyberhax{rc3_d3v_n0t3_<18 digits>}` |
 
-The service now listens on **port 59972** (was 8000), so teams attack `10.60.N.2:59972`.
+Service port is **59972** (`10.60.N.2:59972`).
 
-**These are static flags, not ForcAD's rotating flags.** ForcAD generates its own flags
-(`[A-Z0-9]{31}=`) each round and the flag receiver only accepts those, so `submit-flag`
-will reject a `cyberhax{...}` string. Two ways to run it:
+### how the flag is hidden (what to change in the service)
 
-- **Jeopardy-style (what this is now):** each vuln has one fixed flag. Score it yourself
-  (a form, or ForcAD's admin), not through the flag receiver. Simplest for a beginner session.
-- **True A&D rotating flags:** leave these markers as hints, and have the checker plant
-  ForcAD's per-round flag (e.g. as an order address) and read it back. To also show the
-  `cyberhax{...}` shape on the scoreboard, change `Flag.generate` and the flag regex in the
-  ForcAD clone (`backend/lib/models/flag.py`) to emit `cyberhax{...}`. Tell me which and I
-  can wire it up.
+The static `cyberhax{...}` strings currently in the source must come OUT, and each bug must
+instead expose whatever the checker planted that round. Per vuln:
 
+- **idor** (cleanest): `checker put` logs in as a fresh user, places an order with the flag
+  as the delivery address, and prints the order id as `flag_id`. `get` reads its own order
+  back. An attacker reads another team's order via the missing ownership check. No static
+  flag anywhere - remove the seeded order 9873.
+- **sqli**: login-bypass alone steals nothing, so the service needs a per-user secret the
+  injection can read (e.g. a `secrets` row / profile field). `put` stores the flag there as
+  a normal user; the attacker's injection dumps it. Remove the static home-page flag.
+- **rce**: `put` saves the flag through a legit feature that persists (e.g. a support-ticket
+  body in the sqlite db); the RCE reads it out. Remove the static `/config/.dev-notes.txt`
+  flag (keep the note as a hint if you like, without a flag in it).
+
+The three `checkers/<vuln>/checker.py` have `check` working (port open) and `put`/`get` as
+TODO pointing at these plant points - they stay red on the scoreboard until implemented.
 
 ## 1. SQL injection on login
 

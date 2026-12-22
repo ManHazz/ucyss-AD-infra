@@ -28,10 +28,28 @@ teams:
     highlighted: true
 
 tasks:
-  - name: example
-    checker: example/checker.py
+  # one task per vuln, so each flag carries that vuln's leet name:
+  # cyberhax{<task name>_<18 rotating digits>}. task name shows on the scoreboard.
+  - name: 5ql1_l0g1n_byp455
+    checker: sqli/checker.py
     checker_type: hackerdom
-    checker_timeout: 30     # must be well under round_time
+    checker_timeout: 30
+    gets: 1
+    puts: 1
+    places: 1
+
+  - name: 1d0r_0rd3r5
+    checker: idor/checker.py
+    checker_type: hackerdom
+    checker_timeout: 30
+    gets: 1
+    puts: 1
+    places: 1
+
+  - name: rc3_d3v_n0t3
+    checker: rce/checker.py
+    checker_type: hackerdom
+    checker_timeout: 30
     gets: 1
     puts: 1
     places: 1
