@@ -12,5 +12,6 @@ require __DIR__ . '/../lib.php';
 
 db(); // triggers migrate() on a fresh database
 
-$password = bin2hex(random_bytes(10));
-query('UPDATE users SET password_hash = ? WHERE username = ?', [hash('sha256', $password), 'admin']);
+// rotate admin's password every start. stored plaintext on purpose (another
+// finding); nobody needs to know it, admin is reached via the login sqli.
+query('UPDATE users SET password = ? WHERE username = ?', [bin2hex(random_bytes(10)), 'admin']);

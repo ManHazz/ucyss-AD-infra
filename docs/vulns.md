@@ -27,60 +27,59 @@ The label is the ForcAD task name, so only the digits change round to round:
 
 Service port is **59972** (`10.60.N.2:59972`).
 
-### how the flag is hidden (what to change in the service)
+### how the flag is hidden (all three implemented)
 
-The static `cyberhax{...}` strings currently in the source must come OUT, and each bug must
-instead expose whatever the checker planted that round. Per vuln:
+No flag is in the source. Each round the checker plants that round's flag through a normal
+feature, and the bug is how an attacker reads it back:
 
-- **idor** (cleanest): `checker put` logs in as a fresh user, places an order with the flag
-  as the delivery address, and prints the order id as `flag_id`. `get` reads its own order
-  back. An attacker reads another team's order via the missing ownership check. No static
-  flag anywhere - remove the seeded order 9873.
-- **sqli**: login-bypass alone steals nothing, so the service needs a per-user secret the
-  injection can read (e.g. a `secrets` row / profile field). `put` stores the flag there as
-  a normal user; the attacker's injection dumps it. Remove the static home-page flag.
-- **rce**: `put` saves the flag through a legit feature that persists (e.g. a support-ticket
-  body in the sqlite db); the RCE reads it out. Remove the static `/config/.dev-notes.txt`
-  flag (keep the note as a hint if you like, without a flag in it).
+- **idor** -> checker places an order with the flag as the delivery address; attacker reads
+  another team's order via the missing ownership check on `/order`.
+- **sqli** -> checker saves the flag as its private note; attacker logs in as `admin` via
+  the login injection and reads every note at `/admin`.
+- **rce** -> checker opens a support ticket whose message is the flag; attacker uploads a
+  `.txt` webshell, gets it `include`d, and reads the flag out of `data/shop.db`.
 
-The three `checkers/<vuln>/checker.py` have `check` working (port open) and `put`/`get` as
-TODO pointing at these plant points - they stay red on the scoreboard until implemented.
+All three `checkers/<vuln>/checker.py` have working `check`/`put`/`get`, tested end to end
+(flag planted, stolen via the bug, and still readable by the owner after a correct patch).
 
-## 1. SQL injection on login
+## 1. SQL injection on login (IMPLEMENTED - rotating flag)
 
-**Where:** `POST /login` in `public/index.php`. The username goes straight into the SQL string.
+**Where:** `POST /login` in `public/index.php`. Both username and password are
+concatenated straight into the SQL string (passwords are stored plaintext, so the
+password field is injectable too):
 
-The intended payload, in the username field with any password (6+ characters to pass the
-form's own `minlength`):
-
-```
-' OR '1'='1' --;
+```php
+"SELECT id FROM users WHERE username = '$username' AND password = '$password'"
 ```
 
-This always matches a row (whichever one the database returns first) regardless of the
-password, logging the player in without knowing any account's credentials.
+**Intended exploit:** log in as the seeded `admin` user, then read the admin page.
 
-Self-registration is enabled again (`/register`) so the checker can log in as a normal
-user without touching any bug. The sqli here is still a real login bypass, but note it
-only proves "logged in without valid creds" - it has no secret to steal by itself. The
-app detects a bypass (the vulnerable query matches a row, but a safe re-check of the same
-username/password fails) and sets `$_SESSION['sqli_bypass']`, shown on the home page.
+```
+username: admin
+password: ' OR '1'='1' --;
+```
 
-**This vuln has no runtime flag yet.** To make it a scored A&D task like idor, the service
-needs a per-user secret the injection can read (e.g. a `secrets` row), and its checker's
-put/get must plant/read it. Until then the `5ql1_l0g1n_byp455` task has no working
-checker. The static `cyberhax{5ql1_...}` string still on the home page is a leftover and
-should be removed - it is not a valid ForcAD flag.
+That makes the WHERE always true and returns the first row (`admin`, id 1). Then open
+`/admin`, which is admin-only and lists every user's saved note. One of those notes is
+the checker's planted flag, `cyberhax{5ql1_l0g1n_byp455_<digits>}`.
 
-**Patch:** use the `query()` helper with placeholders for the login query itself - the
-bypass becomes impossible, so the `$legit` re-check and session flag can come out too.
+**Flag:** planted at runtime by `checkers/sqli/checker.py`. Each round the checker
+registers a normal user and saves the flag as its private note (`/account`). A normal
+user can only see their own note; only `admin` sees all of them at `/admin`. The checker
+never logs in as admin and never uses `/admin`, so patching the sqli does not break it.
+
+**Patch:** parameterise the login query.
 
 ```php
 $row = query(
-    'SELECT id FROM users WHERE username = ? AND password_hash = ?',
-    [$username, $hash]
+    'SELECT id FROM users WHERE username = ? AND password = ?',
+    [$username, $password]
 )->fetch();
 ```
+
+After this, `admin / ' OR '1'='1' --;` is treated as a literal wrong password, so you
+can't become admin and `/admin` is unreachable. Verified: unpatched, the admin login
+exposes the flag at `/admin`; patched, it fails while the checker still passes.
 
 ## 2. IDOR on orders (IMPLEMENTED - rotating flag)
 
@@ -108,68 +107,61 @@ $order = query(
 Verified end to end: unpatched, an attacker reads the planted order; patched, they get
 404 while the checker (check/put/get) still passes.
 
-## 3. Unrestricted upload + unsafe include -> RCE -> dev note flag
+## 3. Unrestricted upload + unsafe include -> RCE (IMPLEMENTED - rotating flag)
 
-Harder, multi-step: find the bug, get code execution, then read a file to get the flag.
+Same intended solution as before (upload a webshell, get it `include`d, run commands),
+but the flag is now read out of the running service at runtime instead of a static file.
 
-**Where:** the support ticket feature (`public/index.php` routes `/support*`,
-`views/support_view.php`).
+**Where:** the support ticket feature (`/support*`, `views/support_view.php`).
 
-- `POST /support` lets a logged-in user attach a file to a ticket. `ticket_create()` in
-  `lib.php` only checks the size (under 2MB) - no extension or content-type check at all.
-  The file is saved under `public/uploads/` as `<random>_<original name>`.
-- `GET /support/view?id=N` shows the ticket. If the stored attachment name ends in
-  `.txt`, the view does `include $path` instead of just printing it, meaning to show the
-  text inline. `include` executes any `<?php ?>` in the file regardless of extension.
+- `POST /support` attaches a file with only a size check - no extension or content check.
+- `GET /support/view?id=N` `include`s the attachment if its name ends in `.txt`, so any
+  `<?php ?>` in it runs.
 
 **Exploit:**
 
-1. Log in via the sqli payload from bug 1 (the only way to get a session).
-2. Go to `/support`, submit a ticket with a text attachment named e.g. `shell.txt`
-   containing:
+1. Register and log in (normal account is fine now that registration is back).
+2. Submit a ticket with a `.txt` attachment containing:
    ```php
    <?php system($_GET['c']); ?>
    ```
-3. Open the ticket (`/support/view?id=<ticket id>`) with a `c` query parameter, e.g.
-   `/support/view?id=3&c=id` to confirm code execution, then
-   `/support/view?id=3&c=cat+/config/.dev-notes.txt` to read the planted note:
+3. Open the ticket with a `c` parameter to run commands. The flag lives in the service's
+   database (the checker plants it as a ticket message each round), so read it out:
    ```
-   cyberhax{rc3_d3v_n0t3_1n_c0nf1g_9543}
+   /support/view?id=<id>&c=grep -ao 'cyberhax{[a-z0-9_]*}' data/shop.db
    ```
+   giving `cyberhax{rc3_d3v_n0t3_<digits>}`.
 
-The service runs as the `abc` user (`/config` is its home in this webtop-based image,
-not `/home/abc`), so the webshell can read the note directly - no privilege escalation
-needed. `box/root/custom-cont-init.d/20-setup` plants `/config/.dev-notes.txt` on first
-boot of each team's `/config` volume.
+**Flag:** planted by `checkers/rce/checker.py` (register -> open a ticket whose message is
+the flag). `get` reads its own ticket back the normal way, so patching the upload/include
+does not break the checker.
 
-**Patch:** either option closes it; do both.
+**Heads-up (design choice):** RCE reads the whole sqlite db, which also holds the idor
+order addresses and the sqli notes - so RCE on a box yields all three services' flags at
+once. ForcAD credits each flag to the right task automatically, and it's realistic (RCE is
+king), but it means a box with RCE open leaks everything. If you'd rather keep the three
+strictly separate, tell me and I can isolate each task's flag store.
+
+**Patch:** either closes it; do both.
 
 ```php
-// ticket_create(): reject anything but a small allowlist of extensions
+// ticket_create(): allowlist extensions
 $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-if (!in_array($ext, ['png', 'jpg', 'jpeg', 'gif', 'txt'], true)) {
-    return null; // or flash an error from the caller
-}
+if (!in_array($ext, ['png', 'jpg', 'jpeg', 'gif', 'txt'], true)) { return null; }
 ```
 
 ```php
-// support_view.php: never include user-controlled files, just print them
+// support_view.php: print, never include
 echo nl2br(e(file_get_contents($path)));
 ```
 
-## Note on password hashes
+## Note on passwords
 
-Stored passwords (just `admin`'s, since there's no registration) use unsalted SHA-256,
-not `password_hash()`. Doesn't matter much here since the password is never meant to be
-known or cracked - the point of entry is the injection, not the hash.
-
-## Note on shared identity
-
-Every bypassed login lands on the same seed row, so every player (or every attacker who
-reaches this box's bug) who exploits it ends up as the same `admin` id, sharing one cart
-and one set of support tickets. That's a quirk of removing registration, not a bug worth
-chasing - it doesn't affect either flag's reachability, and each team's box has its own
-isolated database anyway.
+Passwords are stored plaintext in the `users.password` column on purpose - it makes the
+login injectable via the password field and is a fair extra finding. Registration is
+enabled so players and the checkers can create normal accounts; `admin` can't be
+registered (it already exists) and its password is random and rotated each start, so the
+only way into admin is the sqli.
 
 ## What the RCE actually gives a player
 

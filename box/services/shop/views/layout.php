@@ -14,7 +14,9 @@
         <?php if ($user): ?>
             <a href="/cart">Cart (<?= e($cartCount) ?>)</a>
             <a href="/orders">Orders</a>
+            <a href="/account">Account</a>
             <a href="/support">Support</a>
+            <?php if (($user['username'] ?? '') === 'admin'): ?><a href="/admin">Admin</a><?php endif ?>
             <form method="post" action="/logout">
                 <?= csrf_field() ?>
                 <button class="link">Log out (<?= e($user['username']) ?>)</button>

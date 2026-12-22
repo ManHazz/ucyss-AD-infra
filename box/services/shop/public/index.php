@@ -53,8 +53,8 @@ switch ("$method $path") {
             redirect('/register');
         }
         $stmt = query(
-            'INSERT OR IGNORE INTO users (username, password_hash) VALUES (?, ?)',
-            [$username, hash('sha256', $password)]
+            'INSERT OR IGNORE INTO users (username, password) VALUES (?, ?)',
+            [$username, $password]
         );
         if ($stmt->rowCount() === 0) {
             flash('That username is taken.');
@@ -69,27 +69,18 @@ switch ("$method $path") {
         break;
 
     case 'POST /login':
+        // VULNERABLE: username and password go straight into the SQL string.
+        // intended bypass ->  username: admin   password: ' OR '1'='1' --;
         $username = strtolower(input($_POST, 'username'));
         $password = input($_POST, 'password');
-        $hash = hash('sha256', $password);
         $row = db()->query(
-            "SELECT id FROM users WHERE username = '$username' AND password_hash = '$hash'"
+            "SELECT id FROM users WHERE username = '$username' AND password = '$password'"
         )->fetch();
         if (!$row) {
             flash('Wrong username or password.');
             redirect('/login');
         }
-        // a real username+password pair always satisfies this safe check too.
-        // if it doesn't, the row above was only reached by breaking out of
-        // the query above - mark the session so the home page can tell.
-        $legit = query(
-            'SELECT 1 FROM users WHERE id = ? AND username = ? AND password_hash = ?',
-            [$row['id'], $username, $hash]
-        )->fetchColumn();
-        if (!$legit) {
-            $_SESSION['sqli_bypass'] = true;
-        }
-        log_in($row['id']);
+        log_in((int) $row['id']);
         redirect('/');
 
     case 'POST /logout':
@@ -178,6 +169,32 @@ switch ("$method $path") {
             not_found();
         }
         render('support_view', ['title' => "Ticket #{$ticket['id']}", 'ticket' => $ticket]);
+        break;
+
+    case 'GET /account':
+        $user = require_user();
+        render('account', ['title' => 'Account', 'secret' => get_secret($user['id'])]);
+        break;
+
+    case 'POST /account/secret':
+        $user = require_user();
+        $secret = input($_POST, 'secret');
+        if (strlen($secret) > 200) {
+            flash('Note too long (max 200 characters).');
+            redirect('/account');
+        }
+        set_secret($user['id'], $secret);
+        flash('Saved.');
+        redirect('/account');
+
+    case 'GET /admin':
+        $user = require_user();
+        if ($user['username'] !== 'admin') {
+            http_response_code(403);
+            render('not_found', ['title' => 'Forbidden']);
+            break;
+        }
+        render('admin', ['title' => 'Admin', 'rows' => all_secrets()]);
         break;
 
     default:

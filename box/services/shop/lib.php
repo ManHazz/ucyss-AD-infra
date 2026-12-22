@@ -39,7 +39,8 @@ function migrate(PDO $pdo): void
         CREATE TABLE users (
             id INTEGER PRIMARY KEY,
             username TEXT NOT NULL UNIQUE,
-            password_hash TEXT NOT NULL
+            password TEXT NOT NULL,
+            secret TEXT
         );
         CREATE TABLE products (
             id INTEGER PRIMARY KEY,
@@ -79,9 +80,11 @@ function migrate(PDO $pdo): void
     // seed account. not privileged in any way - just an existing row so the
     // shop isn't empty on first boot. bin/bootstrap.php rotates its password
     // on every service start.
-    $pdo->prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)')
-        ->execute(['admin', hash('sha256', bin2hex(random_bytes(8)))]);
-    $adminId = (int) $pdo->lastInsertId();
+    // admin is seeded first (id 1). password is random and rotated by
+    // bin/bootstrap.php; nobody is meant to know it - admin is reached via
+    // the login sqli, not by guessing this.
+    $pdo->prepare('INSERT INTO users (username, password) VALUES (?, ?)')
+        ->execute(['admin', bin2hex(random_bytes(10))]);
 
 
     $seed = $pdo->prepare('INSERT INTO products (name, description, icon, price_cents) VALUES (?, ?, ?, ?)');
@@ -301,6 +304,22 @@ function ticket_list(int $userId): array
 function ticket_find(int $userId, int $id): ?array
 {
     return query('SELECT * FROM tickets WHERE id = ? AND user_id = ?', [$id, $userId])->fetch() ?: null;
+}
+
+function set_secret(int $userId, string $secret): void
+{
+    query('UPDATE users SET secret = ? WHERE id = ?', [$secret, $userId]);
+}
+
+function get_secret(int $userId): ?string
+{
+    $v = query('SELECT secret FROM users WHERE id = ?', [$userId])->fetchColumn();
+    return ($v === false || $v === null) ? null : (string) $v;
+}
+
+function all_secrets(): array
+{
+    return query('SELECT username, secret FROM users ORDER BY id')->fetchAll();
 }
 
 function not_found(): never

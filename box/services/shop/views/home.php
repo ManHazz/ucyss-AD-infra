@@ -1,10 +1,3 @@
-<?php if (!empty($_SESSION['sqli_bypass'])): ?>
-    <section class="card admin-panel">
-        <h2>Hm, that login was odd</h2>
-        <p>You got in without the right password. Here's something for the trouble:</p>
-        <p class="price">cyberhax{5ql1_l0g1n_byp455_4476}</p>
-    </section>
-<?php endif ?>
 <h1>Products</h1>
 <form class="search" method="get" action="/">
     <input type="search" name="q" value="<?= e($search) ?>" placeholder="Search products" aria-label="Search products">
