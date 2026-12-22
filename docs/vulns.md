@@ -32,8 +32,8 @@ Service port is **59972** (`10.60.N.2:59972`).
 No flag is in the source. Each round the checker plants that round's flag through a normal
 feature, and the bug is how an attacker reads it back:
 
-- **idor** -> checker places an order with the flag as the delivery address; attacker reads
-  another team's order via the missing ownership check on `/order`.
+- **idor** -> checker pins the flag to a fixed order id (9873) each round; attacker reads it
+  at `/order?id=9873` via the missing ownership check (hint: the spongebob comment).
 - **sqli** -> checker saves the flag as its private note; attacker logs in as `admin` via
   the login injection and reads every note at `/admin`.
 - **rce** -> checker opens a support ticket whose message is the flag; attacker uploads a
@@ -86,13 +86,19 @@ exposes the flag at `/admin`; patched, it fails while the checker still passes.
 **Where:** `GET /order` in `public/index.php`. It checks that you are logged in, but not
 that the order belongs to you.
 
-**Flag:** planted at runtime by `checkers/idor/checker.py`, never in the source. Each
-round the checker registers a fresh user, places an order with that round's flag
-(`cyberhax{1d0r_0rd3r5_<digits>}`) as the delivery address, and remembers the order id.
+**Flag:** planted at runtime by `checkers/idor/checker.py`, never in the source. Each round
+the checker registers a fresh user, places a normal order with that round's flag
+(`cyberhax{1d0r_0rd3r5_<digits>}`) that it reads back in `get` (so SLA is correct across the
+10-round lifetime), and also **pins the same flag to the fixed order id 9873** (via
+`POST /order/pin`) so attackers always find it at `/order?id=9873`. `get` reads the checker's
+own per-round order, not 9873, so overwriting 9873 every round never breaks SLA; and because
+`get` doesn't depend on 9873, a griefer blanking 9873 only denies other attackers, it can't
+hurt the victim's score.
 
-**Exploit (attacker):** register your own account, log in, then walk `/order?id=N` over
-recent ids until you hit another team's order - the missing ownership check hands you
-their flag in the "Delivering to:" line. Submit it with `submit-flag`.
+**Exploit (attacker):** register your own account, log in, then open `/order?id=9873` - the
+missing ownership check shows you an order that isn't yours, with the flag in the
+"Delivering to:" line. The id is hinted by the `<!-- spongebob's favourite number is 9873 -->`
+comment in `views/layout.php` (view-source). Submit it with `submit-flag`.
 
 **Patch:** filter by owner (the checker reads its OWN order, so this does not break it).
 

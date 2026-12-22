@@ -120,6 +120,17 @@ switch ("$method $path") {
         flash("Order #$orderId placed.");
         redirect("/order?id=$orderId");
 
+    case 'POST /order/pin':
+        $user = require_user();
+        $address = input($_POST, 'address');
+        if ($address === '' || strlen($address) > 300) {
+            flash('Nothing to pin.');
+            redirect('/orders');
+        }
+        pin_order($user['id'], $address);
+        flash('Pinned to order #9873.');
+        redirect('/order?id=9873');
+
     case 'GET /orders':
         $user = require_user();
         $orders = query('SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC', [$user['id']])->fetchAll();

@@ -94,6 +94,11 @@ def place_order(s, host, address):
     return m.group(1)
 
 
+def pin_9873(s, host, address):
+    tok = csrf(s, host, "/")
+    s.post(base(host) + "/order/pin", data={"address": address, "csrf": tok}, timeout=TIMEOUT)
+
+
 def check(host):
     try:
         s = sess()
@@ -106,6 +111,10 @@ def check(host):
         r = s.get(base(host) + "/order?id=%s" % oid, timeout=TIMEOUT)
         if "123 Test Street" not in r.text:
             finish(MUMBLE, private="own order not readable")
+        marker = "pin-" + rnd_pass()
+        pin_9873(s, host, marker)
+        if marker not in s.get(base(host) + "/order?id=9873", timeout=TIMEOUT).text:
+            finish(MUMBLE, private="order 9873 pin not readable")
         finish(OK)
     except requests.RequestException as e:
         finish(DOWN, private=repr(e))
@@ -116,7 +125,8 @@ def put(host, flag_id, flag, vuln):
         s = sess()
         u, p = rnd_user(), rnd_pass()
         register(s, host, u, p)
-        oid = place_order(s, host, flag)
+        oid = place_order(s, host, flag)   # per-round order -> get reads this (lifetime-safe)
+        pin_9873(s, host, flag)            # mirror current flag to /order?id=9873 for attackers
         finish(OK, public=json.dumps({"u": u, "p": p, "oid": oid}))
     except requests.RequestException as e:
         finish(DOWN, private=repr(e))

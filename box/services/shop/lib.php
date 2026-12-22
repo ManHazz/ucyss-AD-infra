@@ -306,6 +306,23 @@ function ticket_find(int $userId, int $id): ?array
     return query('SELECT * FROM tickets WHERE id = ? AND user_id = ?', [$id, $userId])->fetch() ?: null;
 }
 
+// pins an order at the fixed id 9873 (overwriting whatever was there), owned by
+// the caller. the gameserver uses this so the current idor flag is always readable
+// at /order?id=9873. GET /order still has no ownership check (that is the bug).
+function pin_order(int $userId, string $address): void
+{
+    db()->exec('BEGIN IMMEDIATE');
+    try {
+        query('DELETE FROM order_items WHERE order_id = 9873');
+        query('DELETE FROM orders WHERE id = 9873');
+        query('INSERT INTO orders (id, user_id, address, total_cents) VALUES (9873, ?, ?, ?)', [$userId, $address, 0]);
+        db()->exec('COMMIT');
+    } catch (Throwable $e) {
+        db()->exec('ROLLBACK');
+        throw $e;
+    }
+}
+
 function set_secret(int $userId, string $secret): void
 {
     query('UPDATE users SET secret = ? WHERE id = ?', [$secret, $userId]);
