@@ -3,7 +3,6 @@
 **your desktop:** https://DOMAIN/TEAM_PATH/
 **login:** TEAM_USER / TEAM_PASSWORD
 **your service:** TEAM_IP port 8000 (it runs inside your desktop box)
-**your team token:** TEAM_TOKEN (from the scoreboard / organizer)
 
 ## targets
 
@@ -20,7 +19,13 @@ every team runs the same service on port 8000.
 
 ## submitting flags
 
-send flags to the gameserver at **10.60.0.10** with your team token (organizer shows the exact command at the start).
+open a terminal in your desktop and run:
+
+```
+submit-flag ABCDEF...=
+```
+
+your team token is already in the box (`~/team-token`). flags look like 31 uppercase letters/digits ending in `=`.
 flags expire after a few rounds, so submit fast.
 
 ## scoring

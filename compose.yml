@@ -2,8 +2,8 @@
 #
 # networks
 #   public   normal bridge, only caddy is on it (ports 80/443)
-#   ingress  internal, caddy -> team desktops (web ui on :3000)
-#   game     internal, team boxes + gameserver. no internet.
+#   ingress  internal, caddy -> team desktops (:3000) and forcad scoreboard (10.70.0.3)
+#   game     internal, team boxes + forcad checkers/receiver (10.60.0.10). no internet.
 #
 # each team = ONE container: xfce desktop in the browser + the vulnerable
 # service running inside it. teams patch their own service in place.
@@ -128,8 +128,6 @@ services:
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
-    # lets caddy reach the forcad scoreboard published on the host (127.0.0.1:8080)
-    extra_hosts: ["host.docker.internal:host-gateway"]
     networks:
       public: {}
       ingress: { ipv4_address: 10.70.0.2 }
@@ -138,10 +136,12 @@ networks:
   public: {}
   ingress:
     internal: true
-    ipam: { config: [{ subnet: 10.70.0.0/24 }] }
+    # dynamic ips only from .128+, so fixed ones (.2 caddy, .3 forcad, .11-.16 boxes) never clash
+    ipam: { config: [{ subnet: 10.70.0.0/24, ip_range: 10.70.0.128/25 }] }
   game:
     internal: true
-    ipam: { config: [{ subnet: 10.60.0.0/16 }] }
+    # dynamic ips (forcad checker workers) only from 10.60.255.x
+    ipam: { config: [{ subnet: 10.60.0.0/16, ip_range: 10.60.255.0/24 }] }
 
 volumes:
   team1-config: {}

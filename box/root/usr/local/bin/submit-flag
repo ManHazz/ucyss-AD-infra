@@ -1,0 +1,24 @@
+#!/bin/bash
+# submit stolen flags to the gameserver.
+#   submit-flag FLAG [FLAG...]
+#   some-exploit | submit-flag        (reads flags from stdin too)
+RECEIVER="${RECEIVER:-http://10.60.0.10:5000/flags/}"
+TOKEN_FILE="${TOKEN_FILE:-$HOME/team-token}"
+[ -r "$TOKEN_FILE" ] || TOKEN_FILE=/config/team-token
+TOKEN="${TEAM_TOKEN:-$(cat "$TOKEN_FILE" 2>/dev/null)}"
+
+if [ -z "$TOKEN" ]; then
+  echo "no team token found. ask the organizer, or: export TEAM_TOKEN=..."; exit 1
+fi
+
+if [ $# -gt 0 ]; then
+  flags=("$@")
+else
+  mapfile -t flags < <(grep -oE '[A-Z0-9]{31}=' )
+fi
+[ ${#flags[@]} -gt 0 ] || { echo "usage: submit-flag FLAG [FLAG...]"; exit 1; }
+
+json=$(printf '%s\n' "${flags[@]}" | python3 -c 'import sys,json; print(json.dumps([l.strip() for l in sys.stdin if l.strip()][:100]))')
+curl -s -m 10 -X PUT "$RECEIVER" \
+  -H "X-Team-Token: $TOKEN" -H "Content-Type: application/json" \
+  --data "$json" | python3 -m json.tool 2>/dev/null || echo "gameserver didnt answer (is the game running?)"

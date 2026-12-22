@@ -1,5 +1,5 @@
 # one domain, everything under paths:
-#   https://DOMAIN/            scoreboard (forcad, public, view only)
+#   https://DOMAIN/            scoreboard (forcad nginx at 10.70.0.3, public, view only)
 #   https://DOMAIN/team1/ ...  team desktops (password protected by webtop)
 #   https://DOMAIN/house/      your demo box
 #   https://DOMAIN/admin       forcad admin, only from ADMIN_IP
@@ -10,12 +10,12 @@
 	encode gzip
 
 	# forcad admin ui + admin api: your ip only
-	# (check these paths against your forcad version)
-	@admin path /admin* /api/admin*
+	# (paths checked against forcad master: admin ui, admin api, celery flower)
+	@admin path /admin* /api/admin* /flower*
 	handle @admin {
 		@outsider not remote_ip {$ADMIN_IP}
 		respond @outsider "forbidden" 403
-		reverse_proxy host.docker.internal:8080
+		reverse_proxy 10.70.0.3:80
 	}
 
 	handle /team1/* {
@@ -39,6 +39,6 @@
 
 	# everything else: scoreboard
 	handle {
-		reverse_proxy host.docker.internal:8080
+		reverse_proxy 10.70.0.3:80
 	}
 }

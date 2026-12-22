@@ -21,7 +21,7 @@ players only need a browser: each team gets a linux desktop at a url, and their 
 |---|---|
 | team N desktop | `https://DOMAIN/teamN/` (user `teamN`, password in `.env`) |
 | team N service | `10.60.N.2:8000` (house is `10.60.6.2`) |
-| flag submit | `10.60.0.10` (tcp receiver, port per forcad docs) |
+| flag submit | `submit-flag FLAG` in any box (http PUT to `10.60.0.10:5000/flags/`) |
 | scoreboard | `https://DOMAIN/` |
 | admin | `https://DOMAIN/admin` (ADMIN_IP only) |
 
@@ -66,21 +66,30 @@ check: desktop loads, the 3 icons are there, `restart-service` says the service 
 
 ## 3. gameserver (ForcAD)
 
-ForcAD is its own project with its own compose. on the same machine:
+ForcAD runs as its own compose project in `../ForcAD`. the scripts patch it to fit this lab
+(its nginx would otherwise grab port 80 from caddy, and its databases publish host ports).
 
 ```
-git clone https://github.com/pomo-mondreganto/ForcAD.git
-cd ForcAD
-cp ../adlab/forcad/config.yml config.yml        # edit start_time + admin password
-cp -r ../adlab/forcad/checkers/* checkers/
-# follow ForcAD's README to install its control.py deps, then:
-./control.py setup
-./control.py start
-cd ../adlab && ./scripts/connect-forcad.sh
+./scripts/forcad-prepare.sh                 # clone, copy config + checkers, patch compose, control.py setup
+cd ../ForcAD && .venv/bin/python control.py start --fast
+cd - && ./scripts/connect-forcad.sh         # workers + receiver onto the game net, scoreboard onto ingress
+./scripts/push-tokens.sh                    # puts each team's token in its box as ~/team-token
 ```
 
-`connect-forcad.sh` puts ForcAD's workers and flag receivers on the game network (receiver at `10.60.0.10`). rerun it whenever ForcAD restarts.
-container names and the scoreboard port depend on ForcAD's version, check `docker ps` and adjust the script/Caddyfile if needed.
+- edit `game.start_time` in `forcad/config.yml` first (a few minutes from now when testing), then rerun `forcad-prepare.sh`
+- scoreboard: `https://DOMAIN/`, admin: `https://DOMAIN/admin/` (login is in `../ForcAD/config.yml` after setup)
+- teams submit with `submit-flag FLAG` from their desktop terminal
+- rerun `connect-forcad.sh` and `push-tokens.sh` after any forcad restart or `control.py reset`
+- `control.py reset` before the real game wipes test scores (and makes new tokens)
+
+if you changed `compose.yml` networks (ip_range was added), recreate them once: `docker compose down && docker compose up -d`.
+
+### end-to-end test
+
+1. `docker exec adlab-team1-1 restart-service` says the service is up
+2. scoreboard shows every team green after a round or two (checker put/get must be implemented)
+3. from team2's desktop: exploit team1, then `submit-flag <flag>` returns accepted
+4. a second submit of the same flag is rejected as already submitted
 
 ## 4. azure vm
 
@@ -99,6 +108,6 @@ container names and the scoreboard port depend on ForcAD's version, check `docke
 
 - the service in `box/services/` is a placeholder until you add one
 - checker `put`/`get` are TODO, ForcAD will mark the service as checker error until they're done
-- forcad field names, container names, admin path and port are from memory of its docs, verify against the version you clone
+- forcad paths/names were checked against forcad master (last commit 2023-12); recheck if you pin another version
 - players have the `abc` user in their box; check whether it has passwordless sudo in your webtop version and decide if you want that
 - `NET_ADMIN` on the boxes is only for the desktop firewall, but root in a box could also misuse it (ip spoofing on the game net). drop it in compose.yml if that worries you

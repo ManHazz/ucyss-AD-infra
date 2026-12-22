@@ -1,38 +1,45 @@
 #!/usr/bin/env bash
-# ForcAD runs its own compose project. this attaches its containers to our
-# game network so:
-#   - checkers (celery workers) can reach 10.60.x.2:8000 to plant/check flags
-#   - teams can submit flags to 10.60.0.10 (tcp receiver)
-# run it after ForcAD is started, and again if you restart ForcAD.
+# attaches ForcAD's containers to the adlab networks. run after every
+#   control.py start   (and after any forcad restart).
 #
-# container names depend on ForcAD's version, check with:
-#   docker ps --format '{{.Names}}'
-# and override the patterns below if needed.
+#   celery workers  -> game     run the checkers against 10.60.N.2
+#   http-receiver   -> game     10.60.0.10:5000, teams submit flags here
+#   nginx           -> ingress  10.70.0.3, caddy serves the scoreboard from it
+#
+# names come from forcad's compose project (folder name "ForcAD" -> "forcad-...").
+# override with PROJECT=xyz if you cloned it somewhere else.
 set -euo pipefail
 
-NET="${NET:-adlab_game}"
-WORKER_PATTERN="${WORKER_PATTERN:-celery}"
-TCP_PATTERN="${TCP_PATTERN:-tcp_receiver}"
-HTTP_PATTERN="${HTTP_PATTERN:-http_receiver}"
+PROJECT="${PROJECT:-forcad}"
+GAME="${GAME_NET:-adlab_game}"
+INGRESS="${INGRESS_NET:-adlab_ingress}"
 
-connect() {  # name [ip]
-  if docker inspect -f '{{json .NetworkSettings.Networks}}' "$1" | grep -q "\"$NET\""; then
-    echo "  $1 already on $NET"
-  elif [ -n "${2:-}" ]; then
-    docker network connect --ip "$2" "$NET" "$1" && echo "  $1 -> $2"
-  else
-    docker network connect "$NET" "$1" && echo "  $1 -> $NET"
+attach() {  # container network [ip]
+  local c=$1 net=$2 ip=${3:-}
+  if ! docker inspect "$c" >/dev/null 2>&1; then
+    echo "  !! $c not found (is forcad running? docker ps)"; return 1
   fi
+  if docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$c" | grep -qw "$net"; then
+    echo "  $c already on $net"; return 0
+  fi
+  if [ -n "$ip" ]; then
+    docker network connect --ip "$ip" "$net" "$c"
+  else
+    docker network connect "$net" "$c"
+  fi
+  echo "  $c -> $net ${ip}"
 }
 
-names=$(docker ps --format '{{.Names}}')
+echo "checker workers:"
+workers=$(docker ps --format '{{.Names}}' | grep -E "^${PROJECT}-celery-[0-9]+$" || true)
+[ -n "$workers" ] || echo "  !! no ${PROJECT}-celery-N containers running"
+for w in $workers; do attach "$w" "$GAME"; done
 
-echo "workers:"
-for c in $(echo "$names" | grep -i "$WORKER_PATTERN" || true); do connect "$c"; done
+echo "flag receiver:"
+attach "${PROJECT}-http-receiver-1" "$GAME" 10.60.0.10
 
-tcp=$(echo "$names" | grep -i "$TCP_PATTERN" | head -n1 || true)
-http=$(echo "$names" | grep -i "$HTTP_PATTERN" | head -n1 || true)
+echo "scoreboard:"
+attach "${PROJECT}-nginx-1" "$INGRESS" 10.70.0.3
 
-echo "flag receivers:"
-[ -n "$tcp" ]  && connect "$tcp" 10.60.0.10  || echo "  no tcp receiver found (pattern: $TCP_PATTERN)"
-[ -n "$http" ] && connect "$http" 10.60.0.11 || echo "  no http receiver found (pattern: $HTTP_PATTERN)"
+echo
+echo "teams submit with:  submit-flag <FLAG> [FLAG...]   (token in ~/team-token inside their box)"
