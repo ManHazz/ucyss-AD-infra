@@ -7,7 +7,6 @@
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<!-- spongebob's favourite number is 9873 -->
 <header>
     <a class="brand" href="/">KedaiKita</a>
     <nav>

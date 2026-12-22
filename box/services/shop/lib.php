@@ -83,14 +83,6 @@ function migrate(PDO $pdo): void
         ->execute(['admin', hash('sha256', bin2hex(random_bytes(8)))]);
     $adminId = (int) $pdo->lastInsertId();
 
-    // one order at a deliberately sparse id, not reachable by walking up
-    // from a player's own low order numbers - see the spongebob comment
-    // in views/layout.php for the only hint. real orders keep incrementing
-    // from here (9874, 9875, ...), which is fine for a demo shop.
-    $pdo->prepare('INSERT INTO orders (id, user_id, address, total_cents) VALUES (9873, ?, ?, ?)')
-        ->execute([$adminId, 'cyberhax{1d0r_n0_0wn3r5h1p_ch3ck_0n_0rd3r5_5472}', 18900]);
-    $pdo->prepare('INSERT INTO order_items (order_id, name, price_cents, qty) VALUES (9873, ?, ?, ?)')
-        ->execute(['Mechanical Keyboard', 18900, 1]);
 
     $seed = $pdo->prepare('INSERT INTO products (name, description, icon, price_cents) VALUES (?, ?, ?, ?)');
     foreach ([

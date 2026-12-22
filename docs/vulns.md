@@ -60,20 +60,17 @@ form's own `minlength`):
 This always matches a row (whichever one the database returns first) regardless of the
 password, logging the player in without knowing any account's credentials.
 
-**There is no self-registration.** `/register` was removed on purpose - this injection
-is the only way to ever authenticate in this service. The one seed account (`admin`,
-present from first boot so the users table isn't empty) has no special powers and
-nothing in the app checks for it by name; every bypassed login lands on whatever row the
-database returns first, which in practice is always that same seed row, since it's the
-only one that can ever exist. What matters for the flag is only that the login succeeded
-without a real username/password pair. The app detects that itself: right after the
-vulnerable query matches a row, it re-checks the same id/username/password with a safe,
-parameterised query. A bypass never passes that (the injected username isn't a real
-one), and when it fails, `$_SESSION['sqli_bypass']` is set, shown on the home page:
+Self-registration is enabled again (`/register`) so the checker can log in as a normal
+user without touching any bug. The sqli here is still a real login bypass, but note it
+only proves "logged in without valid creds" - it has no secret to steal by itself. The
+app detects a bypass (the vulnerable query matches a row, but a safe re-check of the same
+username/password fails) and sets `$_SESSION['sqli_bypass']`, shown on the home page.
 
-```
-cyberhax{5ql1_l0g1n_byp455_4476}
-```
+**This vuln has no runtime flag yet.** To make it a scored A&D task like idor, the service
+needs a per-user secret the injection can read (e.g. a `secrets` row), and its checker's
+put/get must plant/read it. Until then the `5ql1_l0g1n_byp455` task has no working
+checker. The static `cyberhax{5ql1_...}` string still on the home page is a leftover and
+should be removed - it is not a valid ForcAD flag.
 
 **Patch:** use the `query()` helper with placeholders for the login query itself - the
 bypass becomes impossible, so the `$legit` re-check and session flag can come out too.
@@ -85,25 +82,20 @@ $row = query(
 )->fetch();
 ```
 
-## 2. IDOR on orders -> order 9873 flag
+## 2. IDOR on orders (IMPLEMENTED - rotating flag)
 
 **Where:** `GET /order` in `public/index.php`. It checks that you are logged in, but not
 that the order belongs to you.
 
-Migration seeds exactly one order, at a deliberately sparse id (9873, not reachable by
-incrementing from a player's own low order numbers) so it isn't found by guessing nearby
-ids after checking out once. The only hint is the HTML comment in `views/layout.php`:
-`<!-- spongebob's favourite number is 9873 -->` (view-source, not visible on the
-rendered page).
+**Flag:** planted at runtime by `checkers/idor/checker.py`, never in the source. Each
+round the checker registers a fresh user, places an order with that round's flag
+(`cyberhax{1d0r_0rd3r5_<digits>}`) as the delivery address, and remembers the order id.
 
-**Exploit:** log in via the sqli payload from bug 1 above (there's no other way to get a
-session), then visit `/order?id=9873`:
+**Exploit (attacker):** register your own account, log in, then walk `/order?id=N` over
+recent ids until you hit another team's order - the missing ownership check hands you
+their flag in the "Delivering to:" line. Submit it with `submit-flag`.
 
-```
-cyberhax{1d0r_n0_0wn3r5h1p_ch3ck_0n_0rd3r5_5472}
-```
-
-**Patch:** filter by owner.
+**Patch:** filter by owner (the checker reads its OWN order, so this does not break it).
 
 ```php
 $user = require_user();
@@ -112,6 +104,9 @@ $order = query(
     [(int) input($_GET, 'id'), $user['id']]
 )->fetch();
 ```
+
+Verified end to end: unpatched, an attacker reads the planted order; patched, they get
+404 while the checker (check/put/get) still passes.
 
 ## 3. Unrestricted upload + unsafe include -> RCE -> dev note flag
 

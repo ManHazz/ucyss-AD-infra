@@ -37,8 +37,35 @@ switch ("$method $path") {
         render('product', ['title' => $product['name'], 'product' => $product]);
         break;
 
+    case 'GET /register':
+        render('auth', ['title' => 'Register', 'mode' => 'register']);
+        break;
+
+    case 'POST /register':
+        $username = strtolower(input($_POST, 'username'));
+        $password = input($_POST, 'password');
+        if (!preg_match('/^[a-z0-9_]{3,64}$/D', $username)) {
+            flash('Username must be 3-64 characters: a-z, 0-9 or _.');
+            redirect('/register');
+        }
+        if (strlen($password) < 1 || strlen($password) > 72) {
+            flash('Password must be 1-72 characters.');
+            redirect('/register');
+        }
+        $stmt = query(
+            'INSERT OR IGNORE INTO users (username, password_hash) VALUES (?, ?)',
+            [$username, hash('sha256', $password)]
+        );
+        if ($stmt->rowCount() === 0) {
+            flash('That username is taken.');
+            redirect('/register');
+        }
+        log_in((int) db()->lastInsertId());
+        flash("Welcome, $username!");
+        redirect('/');
+
     case 'GET /login':
-        render('auth', ['title' => 'Log in']);
+        render('auth', ['title' => 'Log in', 'mode' => 'login']);
         break;
 
     case 'POST /login':
