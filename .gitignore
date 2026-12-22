@@ -1,2 +1,4 @@
 .env
 box/services/shop/data/
+__pycache__/
+*.pyc
