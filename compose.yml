@@ -15,6 +15,9 @@ x-box-env: &box-env
   PGID: "1000"
   TZ: Asia/Kuala_Lumpur
   SERVICE_PORT: "59972"
+  # make php -S multi-worker so a browser's parallel connections don't stall
+  # (set as real container env; the s6 service inherits it reliably)
+  PHP_CLI_SERVER_WORKERS: "8"
 
 x-box: &box
   build: ./box
