@@ -6,10 +6,17 @@
 
 cd /opt/services/shop || exit 1
 
-# database, sessions and uploads live here (private to the service user)
-mkdir -p -m 700 data data/sessions public/uploads
+# db + sessions are private; uploads must be servable
+mkdir -p -m 700 data data/sessions
+mkdir -p public/uploads
 
-# creates the schema on first run, then rotates the admin password
+# php's built-in server is single-threaded; a browser's parallel/preconnect
+# connections stall each other (uploads hang, pages feel flaky, and it buckles
+# under several attacking teams). workers let it handle concurrent requests.
+export PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-8}"
+
+# schema on first run, then rotate the admin password
 php bin/bootstrap.php
 
-exec php -S "0.0.0.0:${SERVICE_PORT:-59972}" -t public public/index.php
+exec php -d upload_max_filesize=8M -d post_max_size=16M \
+    -S "0.0.0.0:${SERVICE_PORT:-59972}" -t public public/index.php
