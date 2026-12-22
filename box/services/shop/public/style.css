@@ -1,0 +1,97 @@
+:root {
+    color-scheme: light dark;
+    --accent: #0f766e;
+    --line: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font: 16px/1.5 system-ui, sans-serif;
+}
+
+header, main {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 1rem;
+}
+
+header, nav, .row, .search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem;
+}
+
+header {
+    justify-content: space-between;
+    border-bottom: 1px solid var(--line);
+}
+
+.brand { font-size: 1.4rem; font-weight: 700; text-decoration: none; }
+a { color: light-dark(var(--accent), #2dd4bf); }
+form { margin: 0; }
+
+input, textarea, button {
+    font: inherit;
+    padding: .45rem .7rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+}
+
+input[type=number] { width: 5rem; }
+
+button {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    cursor: pointer;
+}
+
+button.link {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: light-dark(var(--accent), #2dd4bf);
+    text-decoration: underline;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+.card {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 1rem;
+}
+
+.card h2 { font-size: 1.05rem; margin: .5rem 0; }
+.icon { font-size: 3rem; }
+.price, .total { font-weight: 700; }
+.detail { max-width: 480px; }
+
+.auth, .checkout {
+    display: grid;
+    gap: .75rem;
+}
+
+.auth { max-width: 360px; margin: 2rem auto; }
+.checkout { max-width: 480px; }
+label input:not([type=number]), label textarea { display: block; width: 100%; }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: .6rem; border-bottom: 1px solid var(--line); }
+
+.attachment-preview img { max-width: 100%; border-radius: 8px; }
+.admin-panel { border-color: var(--accent); }
+
+.flash {
+    padding: .6rem 1rem;
+    border-left: 4px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+}

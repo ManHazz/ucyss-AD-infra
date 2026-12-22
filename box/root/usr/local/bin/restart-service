@@ -1,6 +1,6 @@
 #!/bin/bash
 # apply a patch: kill the service, s6 starts it again with the new code
-PORT="${SERVICE_PORT:-8000}"
+PORT="${SERVICE_PORT:-59972}"
 PID=$(cat /run/vuln-service.pid 2>/dev/null)
 
 if [ -n "$PID" ] && kill "$PID" 2>/dev/null; then

@@ -2,7 +2,7 @@
 
 **your desktop:** https://DOMAIN/TEAM_PATH/
 **login:** TEAM_USER / TEAM_PASSWORD
-**your service:** TEAM_IP port 8000 (it runs inside your desktop box)
+**your service:** TEAM_IP port 59972 (it runs inside your desktop box)
 
 ## targets
 
@@ -15,7 +15,7 @@
 | team5 | 10.60.5.2 |
 | house | 10.60.6.2 |
 
-every team runs the same service on port 8000.
+every team runs the same service on port 59972.
 
 ## submitting flags
 
@@ -42,7 +42,7 @@ flags expire after a few rounds, so submit fast.
 
 ## rules
 
-- attack only the 6 ips above, port 8000
+- attack only the 6 ips above, port 59972
 - no attacking the gameserver, the scoreboard, or anyone's desktop login
 - no flooding / dos
 - dont share flags between teams

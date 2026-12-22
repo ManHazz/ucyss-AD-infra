@@ -20,7 +20,7 @@ Exit codes tell ForcAD the service status:
 import socket
 import sys
 
-PORT = 8000
+PORT = 59972
 TIMEOUT = 5
 
 OK, CORRUPT, MUMBLE, DOWN, CHECKER_ERROR = 101, 102, 103, 104, 110

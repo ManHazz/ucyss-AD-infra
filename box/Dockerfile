@@ -6,6 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 python3-pip python3-venv python3-requests \
       curl wget git vim nano tmux jq sqlite3 \
       netcat-openbsd nmap iproute2 iptables \
+      php-cli php-sqlite3 \
     && rm -rf /var/lib/apt/lists/*
 
 # init scripts, the service runner, helper commands, desktop shortcuts

@@ -1,16 +1,15 @@
 #!/bin/bash
-# PLACEHOLDER: replace this with the command that starts your service.
+# starts the shop on 0.0.0.0:${SERVICE_PORT:-59972}
 #
-# rules:
-#   - it must run in the foreground (no daemonizing, no "&")
-#   - use `exec` for the final command so restart-service can kill it
-#   - listen on 0.0.0.0:${SERVICE_PORT:-8000}
-#
-# example for a python app:
-#   cd /opt/services/app
-#   exec python3 app.py
-#
-# until you add one, this just keeps the slot alive so s6 doesnt spin.
+# it must run in the foreground, and the final command uses `exec`
+# so restart-service can kill it.
 
-echo "[$(date)] no service installed yet, see /opt/services/README.md"
-exec sleep infinity
+cd /opt/services/shop || exit 1
+
+# database, sessions and uploads live here (private to the service user)
+mkdir -p -m 700 data data/sessions public/uploads
+
+# creates the schema on first run, then rotates the admin password
+php bin/bootstrap.php
+
+exec php -S "0.0.0.0:${SERVICE_PORT:-59972}" -t public public/index.php

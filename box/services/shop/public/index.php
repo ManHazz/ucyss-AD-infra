@@ -1,0 +1,158 @@
+<?php
+// front controller and router for the php built-in server
+
+declare(strict_types=1);
+
+$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?: '/';
+
+// static files, everything else goes through the routes below
+if ($path === '/style.css' || str_starts_with($path, '/uploads/')) {
+    return false;
+}
+
+require __DIR__ . '/../lib.php';
+
+start_session();
+
+$method = $_SERVER['REQUEST_METHOD'];
+if ($method === 'POST') {
+    csrf_check();
+}
+
+switch ("$method $path") {
+    case 'GET /':
+        $search = input($_GET, 'q');
+        $products = query(
+            'SELECT * FROM products WHERE name LIKE ? OR description LIKE ? ORDER BY id',
+            ["%$search%", "%$search%"]
+        )->fetchAll();
+        render('home', ['title' => 'Shop', 'products' => $products, 'search' => $search]);
+        break;
+
+    case 'GET /product':
+        $product = query('SELECT * FROM products WHERE id = ?', [(int) input($_GET, 'id')])->fetch();
+        if (!$product) {
+            not_found();
+        }
+        render('product', ['title' => $product['name'], 'product' => $product]);
+        break;
+
+    case 'GET /login':
+        render('auth', ['title' => 'Log in']);
+        break;
+
+    case 'POST /login':
+        $username = strtolower(input($_POST, 'username'));
+        $password = input($_POST, 'password');
+        $hash = hash('sha256', $password);
+        $row = db()->query(
+            "SELECT id FROM users WHERE username = '$username' AND password_hash = '$hash'"
+        )->fetch();
+        if (!$row) {
+            flash('Wrong username or password.');
+            redirect('/login');
+        }
+        // a real username+password pair always satisfies this safe check too.
+        // if it doesn't, the row above was only reached by breaking out of
+        // the query above - mark the session so the home page can tell.
+        $legit = query(
+            'SELECT 1 FROM users WHERE id = ? AND username = ? AND password_hash = ?',
+            [$row['id'], $username, $hash]
+        )->fetchColumn();
+        if (!$legit) {
+            $_SESSION['sqli_bypass'] = true;
+        }
+        log_in($row['id']);
+        redirect('/');
+
+    case 'POST /logout':
+        $_SESSION = [];
+        session_regenerate_id(true);
+        redirect('/login');
+
+    case 'GET /cart':
+        $user = require_user();
+        $items = cart_items($user['id']);
+        render('cart', ['title' => 'Your cart', 'items' => $items, 'total' => cart_total($items)]);
+        break;
+
+    case 'POST /cart/add':
+        $user = require_user();
+        $added = cart_add($user['id'], (int) input($_POST, 'product_id'), (int) input($_POST, 'qty'));
+        flash($added ? 'Added to cart.' : 'That product does not exist.');
+        redirect('/cart');
+
+    case 'POST /cart/update':
+        $user = require_user();
+        cart_set($user['id'], (int) input($_POST, 'product_id'), (int) input($_POST, 'qty'));
+        redirect('/cart');
+
+    case 'POST /checkout':
+        $user = require_user();
+        $address = input($_POST, 'address');
+        if ($address === '' || strlen($address) > 300) {
+            flash('Enter a delivery address (up to 300 characters).');
+            redirect('/cart');
+        }
+        $orderId = checkout($user['id'], $address);
+        if ($orderId === null) {
+            flash('Your cart is empty.');
+            redirect('/cart');
+        }
+        flash("Order #$orderId placed.");
+        redirect("/order?id=$orderId");
+
+    case 'GET /orders':
+        $user = require_user();
+        $orders = query('SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC', [$user['id']])->fetchAll();
+        render('orders', ['title' => 'Your orders', 'orders' => $orders]);
+        break;
+
+    case 'GET /order':
+        require_user();
+        $order = query('SELECT * FROM orders WHERE id = ?', [(int) input($_GET, 'id')])->fetch();
+        if (!$order) {
+            not_found();
+        }
+        $items = query('SELECT * FROM order_items WHERE order_id = ?', [$order['id']])->fetchAll();
+        render('order', ['title' => "Order #{$order['id']}", 'order' => $order, 'items' => $items]);
+        break;
+
+    case 'GET /support':
+        $user = require_user();
+        render('support', ['title' => 'Support', 'tickets' => ticket_list($user['id'])]);
+        break;
+
+    case 'POST /support':
+        $user = require_user();
+        $message = input($_POST, 'message');
+        if ($message === '' || strlen($message) > 2000) {
+            flash('Enter a message (up to 2000 characters).');
+            redirect('/support');
+        }
+        $file = $_FILES['attachment'] ?? null;
+        if ($file !== null && $file['error'] !== UPLOAD_ERR_OK && $file['error'] !== UPLOAD_ERR_NO_FILE) {
+            flash('Upload failed.');
+            redirect('/support');
+        }
+        if ($file !== null && $file['error'] === UPLOAD_ERR_OK && $file['size'] > 2_000_000) {
+            flash('Attachment must be under 2MB.');
+            redirect('/support');
+        }
+        $attached = ($file !== null && $file['error'] === UPLOAD_ERR_OK) ? $file : null;
+        $id = ticket_create($user['id'], $message, $attached);
+        flash("Ticket #$id submitted.");
+        redirect("/support/view?id=$id");
+
+    case 'GET /support/view':
+        $user = require_user();
+        $ticket = ticket_find($user['id'], (int) input($_GET, 'id'));
+        if (!$ticket) {
+            not_found();
+        }
+        render('support_view', ['title' => "Ticket #{$ticket['id']}", 'ticket' => $ticket]);
+        break;
+
+    default:
+        not_found();
+}

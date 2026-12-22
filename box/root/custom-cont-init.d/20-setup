@@ -16,3 +16,17 @@ done
 [ -e /config/service ] || ln -s /opt/services /config/service
 
 chown -R abc:abc /config/Desktop /config/service 2>/dev/null || true
+
+# planted dev note for the ctf (organizer: see docs/vulns.md). runs every
+# boot but only writes once, so the content stays stable.
+if [ ! -e /config/.dev-notes.txt ]; then
+  cat > /config/.dev-notes.txt <<'EOF'
+quick notes before I forget (delete before shipping for real!):
+- admin password now rotates on every service restart, should be safer
+- support ticket "preview" still includes .txt attachments directly to
+  show them inline, need to fix that properly at some point
+- offline backup flag for testing the rce chain: cyberhax{rc3_d3v_n0t3_1n_c0nf1g_9543}
+EOF
+  chmod 600 /config/.dev-notes.txt
+fi
+chown abc:abc /config/.dev-notes.txt 2>/dev/null || true

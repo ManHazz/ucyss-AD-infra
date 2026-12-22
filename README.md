@@ -30,7 +30,7 @@ players only need a browser: each team gets a linux desktop at a url, and their 
 ```
 compose.yml              6 team boxes + caddy, networks
 box/Dockerfile           webtop xfce + tools
-box/services/            the vulnerable service (PLACEHOLDER, add yours)
+box/services/            the service: php + sqlite shop (auth, cart, orders)
 box/root/                init scripts, service runner, restart-service, desktop icons
 caddy/Caddyfile          paths -> desktops / scoreboard, admin locked to your ip
 forcad/config.yml        teams + task for ForcAD
@@ -106,7 +106,7 @@ if you changed `compose.yml` networks (ip_range was added), recreate them once: 
 
 ## known gaps / check before the event
 
-- the service in `box/services/` is a placeholder until you add one
+- planted bugs in the shop are listed in `docs/vulns.md` (organizer only). existing service volumes keep the old code: recreate them with `./scripts/reset-team.sh teamN`
 - checker `put`/`get` are TODO, ForcAD will mark the service as checker error until they're done
 - forcad paths/names were checked against forcad master (last commit 2023-12); recheck if you pin another version
 - players have the `abc` user in their box; check whether it has passwordless sudo in your webtop version and decide if you want that
