@@ -1,13 +1,19 @@
 # team box: xfce desktop in the browser + the team's vulnerable service
-FROM lscr.io/linuxserver/webtop:ubuntu-xfce
+FROM lscr.io/linuxserver/webtop:debian-xfce
 
 # tools players need. the game network has no internet, so bake everything in here.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 python3-pip python3-venv python3-requests \
       curl wget git vim nano tmux jq sqlite3 \
+      firefox-esr \
       netcat-openbsd nmap iproute2 iptables \
       php-cli php-sqlite3 \
     && rm -rf /var/lib/apt/lists/*
+
+# players should land in firefox, not the base-image chromium (its file
+# picker is broken in this container). firefox-esr uses its own gtk dialog.
+RUN update-alternatives --set x-www-browser /usr/bin/firefox-esr || true \
+    && update-alternatives --set gnome-www-browser /usr/bin/firefox-esr || true
 
 # init scripts, the service runner, helper commands, desktop shortcuts
 COPY root/ /

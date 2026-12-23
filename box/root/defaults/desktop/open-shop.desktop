@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Open KedaiKita
+Comment=Open your team's shop service in Firefox
+Exec=firefox-esr http://localhost:59972
+Icon=firefox-esr
+Terminal=false
