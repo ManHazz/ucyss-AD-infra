@@ -147,56 +147,31 @@ switch ("$method $path") {
         render('order', ['title' => "Order #{$order['id']}", 'order' => $order, 'items' => $items]);
         break;
 
-    case 'GET /support':
-        $user = require_user();
-        render('support', ['title' => 'Support', 'tickets' => ticket_list($user['id'])]);
-        break;
-
-    case 'POST /support':
-        $user = require_user();
-        $message = input($_POST, 'message');
-        if ($message === '' || strlen($message) > 2000) {
-            flash('Enter a message (up to 2000 characters).');
-            redirect('/support');
-        }
-        $file = $_FILES['attachment'] ?? null;
-        if ($file !== null && $file['error'] !== UPLOAD_ERR_OK && $file['error'] !== UPLOAD_ERR_NO_FILE) {
-            flash('Upload failed.');
-            redirect('/support');
-        }
-        if ($file !== null && $file['error'] === UPLOAD_ERR_OK && $file['size'] > 2_000_000) {
-            flash('Attachment must be under 2MB.');
-            redirect('/support');
-        }
-        $attached = ($file !== null && $file['error'] === UPLOAD_ERR_OK) ? $file : null;
-        $id = ticket_create($user['id'], $message, $attached);
-        flash("Ticket #$id submitted.");
-        redirect("/support/view?id=$id");
-
-    case 'GET /support/view':
-        $user = require_user();
-        $ticket = ticket_find($user['id'], (int) input($_GET, 'id'));
-        if (!$ticket) {
-            not_found();
-        }
-        render('support_view', ['title' => "Ticket #{$ticket['id']}", 'ticket' => $ticket]);
-        break;
-
     case 'GET /account':
         $user = require_user();
-        render('account', ['title' => 'Account', 'secret' => get_secret($user['id'])]);
+        render('account', ['title' => 'My Files', 'files' => file_list($user['id'])]);
         break;
 
-    case 'POST /account/secret':
+    case 'POST /account/upload':
         $user = require_user();
-        $secret = input($_POST, 'secret');
-        if (strlen($secret) > 200) {
-            flash('Note too long (max 200 characters).');
+        $up = $_FILES['file'] ?? null;
+        if ($up === null || ($up['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            flash('Choose a file to save.');
             redirect('/account');
         }
-        set_secret($user['id'], $secret);
-        flash('Saved.');
+        $id = file_save($user['id'], $up);
+        flash($id !== null ? 'File saved.' : 'Could not save that file (max 8MB).');
         redirect('/account');
+
+    case 'GET /account/file':
+        $user = require_user();
+        $file = file_find((int) input($_GET, 'id'));
+        // you can only open your own files here; admins read others' via /admin
+        if (!$file || (int) $file['user_id'] !== (int) $user['id']) {
+            not_found();
+        }
+        render('file', ['title' => $file['name'], 'file' => $file]);
+        break;
 
     case 'GET /admin':
         $user = require_user();
@@ -205,7 +180,7 @@ switch ("$method $path") {
             render('not_found', ['title' => 'Forbidden']);
             break;
         }
-        render('admin', ['title' => 'Admin', 'rows' => all_secrets()]);
+        render('admin', ['title' => 'Admin', 'files' => file_all()]);
         break;
 
     default:

@@ -1,11 +1,12 @@
 <?php
-// shared helpers: database, sessions, auth, csrf, cart
+// shared helpers: database, sessions, auth, csrf, cart, files
 
 declare(strict_types=1);
 
 const DATA_DIR = __DIR__ . '/data';
 const UPLOAD_DIR = __DIR__ . '/public/uploads';
 const MAX_QTY = 99;
+const MAX_FILE_BYTES = 8_000_000;
 
 function db(): PDO
 {
@@ -22,85 +23,89 @@ function db(): PDO
     return $pdo;
 }
 
-// creates the tables and seeds the catalogue on first run
+// creates/updates the schema. incremental so an already-running box picks up
+// new tables without wiping its data.
 function migrate(PDO $pdo): void
 {
-    if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() >= 1) {
+    $pdo->exec('PRAGMA journal_mode = WAL');
+    if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() >= 2) {
         return;
     }
-    $pdo->exec('PRAGMA journal_mode = WAL');
     $pdo->exec('BEGIN IMMEDIATE');
-    // another worker may have migrated while we waited for the lock
-    if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() >= 1) {
+    $v = (int) $pdo->query('PRAGMA user_version')->fetchColumn();
+    if ($v >= 2) {
         $pdo->exec('COMMIT');
         return;
     }
+
+    if ($v < 1) {
+        $pdo->exec('
+            CREATE TABLE users (
+                id INTEGER PRIMARY KEY,
+                username TEXT NOT NULL UNIQUE,
+                password TEXT NOT NULL
+            );
+            CREATE TABLE products (
+                id INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL,
+                icon TEXT NOT NULL,
+                price_cents INTEGER NOT NULL
+            );
+            CREATE TABLE cart_items (
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                product_id INTEGER NOT NULL REFERENCES products(id),
+                qty INTEGER NOT NULL,
+                PRIMARY KEY (user_id, product_id)
+            );
+            CREATE TABLE orders (
+                id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                address TEXT NOT NULL,
+                total_cents INTEGER NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE order_items (
+                order_id INTEGER NOT NULL REFERENCES orders(id),
+                name TEXT NOT NULL,
+                price_cents INTEGER NOT NULL,
+                qty INTEGER NOT NULL
+            );
+        ');
+
+        // admin is seeded first (id 1). password is random and rotated by
+        // bin/bootstrap.php; nobody is meant to know it - admin is reached via
+        // the login sqli, not by guessing this.
+        $pdo->prepare('INSERT INTO users (username, password) VALUES (?, ?)')
+            ->execute(['admin', bin2hex(random_bytes(10))]);
+
+        $seed = $pdo->prepare('INSERT INTO products (name, description, icon, price_cents) VALUES (?, ?, ?, ?)');
+        foreach ([
+            ['Mechanical Keyboard', 'Tactile switches, white backlight, USB-C.', '⌨️', 18900],
+            ['Wireless Mouse', 'Silent clicks and a battery that lasts months.', '🖱️', 5900],
+            ['Headphones', 'Over-ear, closed back, very comfortable.', '🎧', 12900],
+            ['USB Stick 64GB', 'Small, fast, easy to lose.', '💾', 2500],
+            ['Webcam', '1080p with a built-in privacy shutter.', '📷', 9900],
+            ['Laptop Stickers', 'Pack of 20. Adds at least 10% more hacking power.', '🏷️', 1200],
+            ['Coffee Mug', 'Holds 400ml of debugging fuel.', '☕', 3200],
+            ['Backpack', 'Padded laptop sleeve, water resistant.', '🎒', 14500],
+        ] as $p) {
+            $seed->execute($p);
+        }
+    }
+
+    // v2: saved files feature
     $pdo->exec('
-        CREATE TABLE users (
+        CREATE TABLE IF NOT EXISTS files (
             id INTEGER PRIMARY KEY,
-            username TEXT NOT NULL UNIQUE,
-            password TEXT NOT NULL,
-            secret TEXT
-        );
-        CREATE TABLE products (
-            id INTEGER PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id),
             name TEXT NOT NULL,
-            description TEXT NOT NULL,
-            icon TEXT NOT NULL,
-            price_cents INTEGER NOT NULL
-        );
-        CREATE TABLE cart_items (
-            user_id INTEGER NOT NULL REFERENCES users(id),
-            product_id INTEGER NOT NULL REFERENCES products(id),
-            qty INTEGER NOT NULL,
-            PRIMARY KEY (user_id, product_id)
-        );
-        CREATE TABLE orders (
-            id INTEGER PRIMARY KEY,
-            user_id INTEGER NOT NULL REFERENCES users(id),
-            address TEXT NOT NULL,
-            total_cents INTEGER NOT NULL,
+            stored TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        );
-        CREATE TABLE order_items (
-            order_id INTEGER NOT NULL REFERENCES orders(id),
-            name TEXT NOT NULL,
-            price_cents INTEGER NOT NULL,
-            qty INTEGER NOT NULL
-        );
-        CREATE TABLE tickets (
-            id INTEGER PRIMARY KEY,
-            user_id INTEGER NOT NULL REFERENCES users(id),
-            message TEXT NOT NULL,
-            attachment TEXT,
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        );
+        )
     ');
 
-    // seed account. not privileged in any way - just an existing row so the
-    // shop isn't empty on first boot. bin/bootstrap.php rotates its password
-    // on every service start.
-    // admin is seeded first (id 1). password is random and rotated by
-    // bin/bootstrap.php; nobody is meant to know it - admin is reached via
-    // the login sqli, not by guessing this.
-    $pdo->prepare('INSERT INTO users (username, password) VALUES (?, ?)')
-        ->execute(['admin', bin2hex(random_bytes(10))]);
-
-
-    $seed = $pdo->prepare('INSERT INTO products (name, description, icon, price_cents) VALUES (?, ?, ?, ?)');
-    foreach ([
-        ['Mechanical Keyboard', 'Tactile switches, white backlight, USB-C.', '⌨️', 18900],
-        ['Wireless Mouse', 'Silent clicks and a battery that lasts months.', '🖱️', 5900],
-        ['Headphones', 'Over-ear, closed back, very comfortable.', '🎧', 12900],
-        ['USB Stick 64GB', 'Small, fast, easy to lose.', '💾', 2500],
-        ['Webcam', '1080p with a built-in privacy shutter.', '📷', 9900],
-        ['Laptop Stickers', 'Pack of 20. Adds at least 10% more hacking power.', '🏷️', 1200],
-        ['Coffee Mug', 'Holds 400ml of debugging fuel.', '☕', 3200],
-        ['Backpack', 'Padded laptop sleeve, water resistant.', '🎒', 14500],
-    ] as $p) {
-        $seed->execute($p);
-    }
-    $pdo->exec('PRAGMA user_version = 1');
+    $pdo->exec('PRAGMA user_version = 2');
     $pdo->exec('COMMIT');
 }
 
@@ -269,43 +274,6 @@ function checkout(int $userId, string $address): ?int
     }
 }
 
-function render(string $view, array $vars = []): void
-{
-    $vars['user'] = current_user();
-    $vars['cartCount'] = $vars['user'] ? cart_count($vars['user']['id']) : 0;
-    $vars['flash'] = $_SESSION['flash'] ?? null;
-    unset($_SESSION['flash']);
-
-    extract($vars);
-    ob_start();
-    require __DIR__ . "/views/$view.php";
-    $content = ob_get_clean();
-    require __DIR__ . '/views/layout.php';
-}
-
-// stores the message and, if given, an uploaded attachment (no extension or
-// content check beyond size - see support_view.php for the actual bug)
-function ticket_create(int $userId, string $message, ?array $file): int
-{
-    $attachment = null;
-    if ($file !== null) {
-        $attachment = bin2hex(random_bytes(6)) . '_' . basename($file['name']);
-        move_uploaded_file($file['tmp_name'], UPLOAD_DIR . '/' . $attachment);
-    }
-    query('INSERT INTO tickets (user_id, message, attachment) VALUES (?, ?, ?)', [$userId, $message, $attachment]);
-    return (int) db()->lastInsertId();
-}
-
-function ticket_list(int $userId): array
-{
-    return query('SELECT * FROM tickets WHERE user_id = ? ORDER BY id DESC', [$userId])->fetchAll();
-}
-
-function ticket_find(int $userId, int $id): ?array
-{
-    return query('SELECT * FROM tickets WHERE id = ? AND user_id = ?', [$id, $userId])->fetch() ?: null;
-}
-
 // pins an order at the fixed id 9873 (overwriting whatever was there), owned by
 // the caller. the gameserver uses this so the current idor flag is always readable
 // at /order?id=9873. GET /order still has no ownership check (that is the bug).
@@ -323,20 +291,59 @@ function pin_order(int $userId, string $address): void
     }
 }
 
-function set_secret(int $userId, string $secret): void
+// saves an uploaded file for a user. NO extension or content-type check (that is
+// the rce bug: .txt files are include()d when viewed - see views/file.php).
+// returns the new file id, or null if nothing valid was uploaded.
+function file_save(int $userId, array $upload): ?int
 {
-    query('UPDATE users SET secret = ? WHERE id = ?', [$secret, $userId]);
+    if (($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        return null;
+    }
+    if (($upload['size'] ?? 0) <= 0 || $upload['size'] > MAX_FILE_BYTES) {
+        return null;
+    }
+    $name = basename((string) $upload['name']);
+    if ($name === '') {
+        return null;
+    }
+    $stored = bin2hex(random_bytes(8)) . '_' . $name;
+    if (!move_uploaded_file($upload['tmp_name'], UPLOAD_DIR . '/' . $stored)) {
+        return null;
+    }
+    query('INSERT INTO files (user_id, name, stored) VALUES (?, ?, ?)', [$userId, $name, $stored]);
+    return (int) db()->lastInsertId();
 }
 
-function get_secret(int $userId): ?string
+function file_list(int $userId): array
 {
-    $v = query('SELECT secret FROM users WHERE id = ?', [$userId])->fetchColumn();
-    return ($v === false || $v === null) ? null : (string) $v;
+    return query('SELECT * FROM files WHERE user_id = ? ORDER BY id DESC', [$userId])->fetchAll();
 }
 
-function all_secrets(): array
+function file_find(int $id): ?array
 {
-    return query('SELECT username, secret FROM users ORDER BY id')->fetchAll();
+    return query('SELECT * FROM files WHERE id = ?', [$id])->fetch() ?: null;
+}
+
+// every user's files, with the owner's name - used by the admin page.
+function file_all(): array
+{
+    return query(
+        'SELECT f.*, u.username FROM files f JOIN users u ON u.id = f.user_id ORDER BY f.id DESC'
+    )->fetchAll();
+}
+
+function render(string $view, array $vars = []): void
+{
+    $vars['user'] = current_user();
+    $vars['cartCount'] = $vars['user'] ? cart_count($vars['user']['id']) : 0;
+    $vars['flash'] = $_SESSION['flash'] ?? null;
+    unset($_SESSION['flash']);
+
+    extract($vars);
+    ob_start();
+    require __DIR__ . "/views/$view.php";
+    $content = ob_get_clean();
+    require __DIR__ . '/views/layout.php';
 }
 
 function not_found(): never
