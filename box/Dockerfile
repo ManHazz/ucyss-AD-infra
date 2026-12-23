@@ -5,7 +5,7 @@ FROM lscr.io/linuxserver/webtop:debian-xfce
 RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 python3-pip python3-venv python3-requests \
       curl wget git vim nano tmux jq sqlite3 \
-      firefox-esr \
+      firefox-esr xfce4-terminal \
       netcat-openbsd nmap iproute2 iptables \
       php-cli php-sqlite3 \
     && rm -rf /var/lib/apt/lists/*
