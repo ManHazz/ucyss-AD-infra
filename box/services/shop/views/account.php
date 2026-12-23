@@ -8,6 +8,18 @@
     <button>Save file</button>
 </form>
 
+<h2>Or create a text file</h2>
+<form class="card auth" method="post" action="/account/create">
+    <?= csrf_field() ?>
+    <label>File name
+        <input type="text" name="name" value="notes.txt" maxlength="100" required>
+    </label>
+    <label>Content
+        <textarea name="content" rows="6"></textarea>
+    </label>
+    <button>Create file</button>
+</form>
+
 <h2>Your files</h2>
 <?php if (!$files): ?>
     <p>No files yet.</p>

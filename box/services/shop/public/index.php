@@ -163,6 +163,24 @@ switch ("$method $path") {
         flash($id !== null ? 'File saved.' : 'Could not save that file (max 8MB).');
         redirect('/account');
 
+    case 'POST /account/create':
+        $user = require_user();
+        $name = input($_POST, 'name');
+        $content = $_POST['content'] ?? '';
+        if (!is_string($content)) {
+            $content = '';
+        }
+        if ($name === '') {
+            flash('Enter a file name.');
+            redirect('/account');
+        }
+        if (!str_contains($name, '.')) {
+            $name .= '.txt';
+        }
+        $id = file_create($user['id'], $name, $content);
+        flash($id !== null ? 'File created.' : 'Could not create that file.');
+        redirect('/account');
+
     case 'GET /account/file':
         $user = require_user();
         $file = file_find((int) input($_GET, 'id'));

@@ -314,6 +314,23 @@ function file_save(int $userId, array $upload): ?int
     return (int) db()->lastInsertId();
 }
 
+function file_create(int $userId, string $name, string $content): ?int
+{
+    $name = basename($name);
+    if ($name === '' || strlen($name) > 100) {
+        return null;
+    }
+    if (strlen($content) > MAX_FILE_BYTES) {
+        return null;
+    }
+    $stored = bin2hex(random_bytes(8)) . '_' . $name;
+    if (file_put_contents(UPLOAD_DIR . '/' . $stored, $content) === false) {
+        return null;
+    }
+    query('INSERT INTO files (user_id, name, stored) VALUES (?, ?, ?)', [$userId, $name, $stored]);
+    return (int) db()->lastInsertId();
+}
+
 function file_list(int $userId): array
 {
     return query('SELECT * FROM files WHERE user_id = ? ORDER BY id DESC', [$userId])->fetchAll();
